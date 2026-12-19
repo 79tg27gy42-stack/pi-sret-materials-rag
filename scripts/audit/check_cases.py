@@ -3,13 +3,15 @@
 Usage: python3 check_cases.py ROOT    (repository at b01d2abc or flat table directory)
 """
 import csv
-import sys
 import re
 from collections import defaultdict
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.inputs import inputs
 from decimal import Decimal
 
-root = Path(sys.argv[1])
+root = inputs(Path(sys.argv[1]))
 prefix = "results/canonical_v3_q1_evidence"
 
 

@@ -4,6 +4,11 @@ import argparse
 import json
 from pathlib import Path
 
+if __package__:
+    from .inputs import inputs
+else:
+    from inputs import inputs
+
 from build_canonical_evaluation_dataset import (
     ROOT,
     _assign_base_task_ids,
@@ -127,7 +132,7 @@ def main() -> int:
         records = _assign_base_task_ids(records)
         full_primary = [r for r in records if r["include_primary_manifest"]]
     else:
-        manifest = ROOT / "data/processed/canonical_v3/evaluation_manifest_v3.jsonl"
+        manifest = inputs() / "data/processed/canonical_v3/evaluation_manifest_v3.jsonl"
         with manifest.open(encoding="utf-8") as stream:
             records = [json.loads(line) for line in stream if line.strip()]
         # The released manifest omits the primary flag. Recover it by source.

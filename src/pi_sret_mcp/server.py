@@ -1,6 +1,5 @@
 """Official MCP SDK 2.3 stdio server, exposing one existing scientific operation."""
 import logging
-from pathlib import Path
 import sys
 
 import anyio
@@ -13,8 +12,6 @@ from . import __version__
 from .adapter import evaluate_request
 from .schemas import EvaluationRequest, EvaluationResponse, input_schema
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DOCUMENTS = {"pi-sret://method": PROJECT_ROOT / "README.md", "pi-sret://rules": PROJECT_ROOT / "docs/rule_specification.md"}
 PROMPT = """Prepare sample_id, question, answer and retrieved_context without rewriting the scientific text.
 Choose lexical_overlap (token overlap), nli_heuristic (rule proxy, not pretrained NLI), or
 embedding_similarity_hashing (hashing-vector cosine, not a learned embedding model).
@@ -56,18 +53,6 @@ async def call_tool(context, params):
     return types.CallToolResult(content=[], structured_content=output)
 
 
-async def list_resources(context, params):
-    return types.ListResourcesResult(resources=[types.Resource(name=name, uri=uri, mime_type="text/markdown") for name, uri in [("method", "pi-sret://method"), ("rules", "pi-sret://rules")]])
-
-
-async def read_resource(context, params):
-    uri = str(params.uri)
-    path = DOCUMENTS.get(uri)
-    if path is None:
-        raise ValueError("Unknown resource URI")
-    return types.ReadResourceResult(contents=[types.TextResourceContents(uri=uri, mime_type="text/markdown", text=path.read_text(encoding="utf-8"))])
-
-
 async def list_prompts(context, params):
     return types.ListPromptsResult(prompts=[types.Prompt(name="evaluate_materials_rag", description="Guide a single existing PI-SRET evaluation and explain its limits.")])
 
@@ -82,16 +67,11 @@ app = Server(
     "pi-sret-mcp", version=__version__,
     on_list_tools=list_tools, on_call_tool=call_tool,
     get_tool_input_schema=lambda name: TOOL.input_schema if name == TOOL.name else None,
-    on_list_resources=list_resources, on_read_resource=read_resource,
     on_list_prompts=list_prompts, on_get_prompt=get_prompt,
 )
 
 
 async def serve() -> None:
-    # Fail explicitly if source-checkout documentation is missing.
-    for path in DOCUMENTS.values():
-        if not path.is_file():
-            raise RuntimeError("Required original documentation is missing; run from an intact source checkout")
     async with stdio_server() as (read_stream, write_stream):
         await app.run(read_stream, write_stream, app.create_initialization_options())
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scripts.analyze_claim_splitting_sensitivity import analyze
 from scripts.evaluate_extraction_audit import evaluate
 
 
@@ -73,21 +72,3 @@ def test_extraction_audit_scores_micro_metrics() -> None:
     assert overall["fp"] == 0
     assert overall["fn"] == 0
     assert overall["f1"] == 1.0
-
-
-def test_claim_splitting_sensitivity_outputs_modes() -> None:
-    frame = pd.DataFrame(
-        [
-            {
-                "response_id": "r1",
-                "constraint_family": "band_gap",
-                "answer": "Si has a band gap of 1.1 eV. The value is reported by the context.",
-                "retrieved_context": "Si has a band gap of 1.1 eV.",
-                "pi_sret_constraint_score": 0.0,
-            }
-        ]
-    )
-    summary, detail, metadata = analyze(frame, threshold=0.5)
-    assert set(summary["segmentation"]) == {"atomic", "sentence", "whole_answer"}
-    assert len(detail) == 1
-    assert "atomic_vs_sentence" in metadata["divergence_jaccard"]

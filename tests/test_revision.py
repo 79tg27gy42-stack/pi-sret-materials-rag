@@ -8,8 +8,9 @@ import pytest
 
 from scripts.build_extraction_audit_template import _predict
 from scripts.evaluate_extraction_audit import DEFAULT_INPUT, _normalise, evaluate, reextract
-from sret_materials_rag.evaluation.constraints import evaluate_material_qa_constraints as check
+from sret_materials_rag.evaluation.normalized_constraints import evaluate_material_qa_constraints as check
 
+from scripts.inputs import inputs
 ROOT = Path(__file__).resolve().parents[1]
 FE = "formation_energy_typical_range"
 
@@ -66,4 +67,4 @@ def test_canonical_rebuild(tmp_path):
                     "--output-dir", str(tmp_path)], check=True)
     assert len(list(tmp_path.glob("*.jsonl"))) == 6
     for path in tmp_path.iterdir():
-        assert path.read_bytes() == (ROOT/"data/processed/canonical_v3"/path.name).read_bytes()
+        assert path.read_bytes() == (inputs()/"data/processed/canonical_v3"/path.name).read_bytes()

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Recompute PI-SRET alert and internal-reference intervals with Python and NumPy."""
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.inputs import inputs
 import argparse
 import csv
 import json
@@ -8,7 +11,7 @@ import numpy as np
 
 cli = argparse.ArgumentParser(description=__doc__)
 cli.add_argument("root", type=Path, help="PI-SRET checkout or folder of input CSVs")
-root = cli.parse_args().root
+root = inputs(cli.parse_args().root)
 filename = "ragas_with_local_semantic_baselines.csv"
 source = root / filename
 if not source.is_file():

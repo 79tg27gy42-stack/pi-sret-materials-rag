@@ -7,6 +7,11 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+if __package__:
+    from .inputs import inputs
+else:
+    from inputs import inputs
+
 import numpy as np
 import pandas as pd
 
@@ -24,7 +29,7 @@ from sret_materials_rag.evaluation.faithfulness_evaluators import (  # noqa: E40
 )
 
 
-DATA = ROOT / "data" / "processed" / "canonical_v3"
+DATA = inputs() / "data" / "processed" / "canonical_v3"
 OUT = ROOT / "results" / "frozen_heldout_rag_v3"
 SYSTEMS = ["local_rule_rag", "qwen-max", "deepseek-r1"]
 MODE = "naive_context"

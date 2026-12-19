@@ -1,2 +1,1 @@
-"""Experiment entry points for SRET hypotheses."""
-
+"""Shared scoring entry points."""

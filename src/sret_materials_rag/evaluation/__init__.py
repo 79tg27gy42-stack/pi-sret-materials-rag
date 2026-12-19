@@ -1,2 +1,1 @@
-"""Evaluation modules for faithfulness, constraints, attribution, and repair."""
-
+"""Scientific rules, contextual support and reference comparisons."""

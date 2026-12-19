@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check archived PI-SRET tables using Python 3.9+ and its standard library.
+"""Check archived PI-SRET tables using Python 3.10+ and its standard library.
 
 Usage: python3 check_public.py ROOT
 ROOT is a repository checkout at b01d2abcbdcc7cac704ea00e9406481de643b422,
@@ -7,7 +7,7 @@ or a checkout with the frozen rule module.
 No network calls, model execution, label adjudication or bootstrap resampling.
 """
 import argparse
-import subprocess, sys
+import subprocess
 import csv
 import json
 import re
@@ -16,6 +16,9 @@ from decimal import Decimal, InvalidOperation
 from itertools import combinations
 from math import isclose
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.inputs import inputs
 from statistics import mean
 
 
@@ -91,7 +94,7 @@ def items(cell, kind):
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("root", type=Path)
-root = parser.parse_args().root
+root = inputs(parser.parse_args().root)
 rag = index(read("ragas_with_local_semantic_baselines"))
 ref = index(read("expert_review_adjudicated_v3"))
 fields = index(read("extraction_gold_audit"), "record_id")
@@ -213,7 +216,7 @@ for row in read("extraction_audit_results"):
     check((tp, fp, fn) == tuple(int(row[v]) for v in ("tp", "fp", "fn")), "field " + k)
     print(f"{k:17}{tp+fn:5}{tp+fp:5}{tp:5}{fp:5}{fn:5}    {prf(tp,fp,fn)}")
 
-recheck = Path(__file__).resolve().parents[1] / "recheck.py"
+recheck = Path(__file__).resolve().parents[2] / "recheck.py"
 updated = json.loads(subprocess.check_output([sys.executable, "-B", str(recheck), str(root)]))
 print("Re-extraction from the original decimal strings, after minus normalization")
 for name in ("numeric_value", "overall_micro"):

@@ -4,6 +4,11 @@ import argparse
 import sys
 from pathlib import Path
 
+if __package__:
+    from .inputs import inputs
+else:
+    from inputs import inputs
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
@@ -12,8 +17,8 @@ from sret_materials_rag.evaluation.ragas_baseline import run_ragas_baseline
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run RAGAS or RAGAS-compatible baseline metrics.")
-    parser.add_argument("--input", default=str(ROOT / "data/processed/deepseek_r1_naive_full_standard.jsonl"))
-    parser.add_argument("--output-dir", default=str(ROOT / "results/ragas_baseline_deepseek_r1_naive"))
+    parser.add_argument("--input", default=str(inputs() / "data/processed/canonical_v3/ragas_stratified_372_v3.jsonl"))
+    parser.add_argument("--output-dir", default=str(ROOT / "results/diagnostic_support"))
     parser.add_argument("--backend", choices=["ragas", "proxy"], default="proxy")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument(

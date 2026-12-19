@@ -7,6 +7,11 @@ import re
 import sys
 from pathlib import Path
 
+if __package__:
+    from .inputs import inputs
+else:
+    from inputs import inputs
+
 import pandas as pd
 
 
@@ -15,12 +20,12 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from sret_materials_rag.evaluation import constraints  # noqa: E402
+from sret_materials_rag.evaluation import normalized_constraints as constraints  # noqa: E402
 
 
 DEFAULT_OUTPUT = ROOT / "data" / "annotations" / "extraction_audit_annotation.csv"
-HUMAN = ROOT / "data" / "annotations" / "expert_review_adjudicated_v3.csv"
-MANIFEST = ROOT / "data" / "processed" / "canonical_v3" / "full_response_manifest_v3.jsonl"
+HUMAN = inputs() / "data" / "annotations" / "expert_review_adjudicated_v3.csv"
+MANIFEST = inputs() / "data" / "processed" / "canonical_v3" / "full_response_manifest_v3.jsonl"
 SEED = 42
 
 PROPERTY_PATTERNS = {

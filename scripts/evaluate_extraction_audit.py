@@ -5,11 +5,16 @@ import argparse
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+if __package__:
+    from .inputs import inputs
+else:
+    from inputs import inputs
+
 import pandas as pd
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_INPUT = ROOT / "data/audits/extraction_gold_audit.csv"
+DEFAULT_INPUT = inputs() / "data/audits/extraction_gold_audit.csv"
 DEFAULT_OUT = ROOT / "results" / "reproduced_extraction_audit"
 CATEGORIES = ["material", "formula", "numeric_value", "unit", "property", "phase", "structure", "method", "evidence", "qualifier"]
 
