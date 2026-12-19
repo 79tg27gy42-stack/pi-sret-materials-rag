@@ -19,17 +19,15 @@ VALID_ELEMENTS = {
 
 _BAND_GAP_RE = re.compile(r"band gap\b[^.\n;:]*?(?:is|=|:)?\s*(-?\d+(?:\.\d+)?)\s*eV", re.I)
 _EV_BAND_GAP_RE = re.compile(r"(-?\d+(?:\.\d+)?)\s*eV\s+band gap", re.I)
+_FE_UNIT = r"eV(?:\s*/\s*(?:atom\b|f\.?\s*u\b\.?)|\s+per\s+(?:atom|formula unit)\b)"
 _FORMATION_ENERGY_RE = re.compile(
-    r"formation energy\b[^.\n;:]*?(?:is|=|:)?\s*(-?\d+(?:\.\d+)?)\s*eV(?:/(?:atom|f\.?u\.?)| per atom)?",
+    rf"formation energy\b[^.\n;:]*?(?:is|=|:)?\s*(-?\d+(?:\.\d+)?)\s*({_FE_UNIT}|eV\b)",
     re.I,
 )
 _TEMPERATURE_K_RE = re.compile(r"(-?\d+(?:\.\d+)?)\s*(?:K|Kelvin)\b", re.I)
 _PRESSURE_RE = re.compile(r"(?:pressure(?:\s+is|\s+of|\s*[:=])?\s*)?(-?\d+(?:\.\d+)?)\s*(?:GPa|MPa|Pa)\b", re.I)
 _STANDALONE_EV_RE = re.compile(r"(-?\d+(?:\.\d+)?)\s*eV\b", re.I)
-_STANDALONE_FORMATION_ENERGY_RE = re.compile(
-    r"(-?\d+(?:\.\d+)?)\s*eV(?:/(?:atom|f\.?u\.?)| per atom)\b",
-    re.I,
-)
+_STANDALONE_FORMATION_ENERGY_RE = re.compile(rf"(-?\d+(?:\.\d+)?)\s*({_FE_UNIT})", re.I)
 _STANDALONE_NUMBER_WITH_UNIT_RE = {
     "band_gap": _STANDALONE_EV_RE,
     "formation_energy": _STANDALONE_FORMATION_ENERGY_RE,
@@ -310,11 +308,46 @@ def _negates_stability(answer: str) -> bool:
     )
 
 
+def normalize_minus(text: str) -> str:
+    """Preserve text offsets and source digits when parsing signed quantities."""
+    return text.replace("\N{MINUS SIGN}", "-")
+
+
+def _formula_size(text: str) -> int | None:
+    # Require one unambiguous, flat, integer-stoichiometry formula. Do not
+    # guess a denominator for mixtures, partial occupancies or nested groups.
+    if re.search(r"[A-Z][a-z]?\d*[(·]|[)]\d|[A-Z][a-z]?\d+\.\d", text):
+        return None
+    candidates = set(re.findall(r"(?<![\w.()·])(?:[A-Z][a-z]?\d*)+(?![\w()·]|\.\d)", text))
+    sizes = {}
+    for formula in candidates:
+        if formula in _UNIT_OR_ACRONYM_TOKENS or formula == "A":
+            continue
+        parts = _ELEMENT_RE.findall(formula)
+        if all(symbol in VALID_ELEMENTS and int(count or 1) > 0 for symbol, count in parts):
+            sizes[formula] = sum(int(count or 1) for _, count in parts)
+    return next(iter(sizes.values())) if len(sizes) == 1 else None
+
+
+def _energy_per_atom(match: re.Match[str], question: str, answer: str) -> float | None:
+    unit = match.group(2).lower()
+    value = float(match.group(1))
+    if unit.endswith("atom"):
+        return value
+    if "f" in unit:
+        size = _formula_size(question + " " + _claim_scope(answer, match))
+        return value / size if size else None
+    # A bare eV value does not specify a denominator.
+    return None
+
+
 def evaluate_material_constraints(
     answer: str,
     *,
+    question: str = "",
     thresholds: ConstraintThresholds = DEFAULT_THRESHOLDS,
 ) -> ConstraintResult:
+    answer = normalize_minus(answer)
     violations: list[str] = []
 
     band_gap_matches = list(_BAND_GAP_RE.finditer(answer)) + list(_EV_BAND_GAP_RE.finditer(answer))
@@ -327,7 +360,10 @@ def evaluate_material_constraints(
 
     formation_energy_matches = list(_FORMATION_ENERGY_RE.finditer(answer))
     formation_energies = [float(match.group(1)) for match in formation_energy_matches]
-    for match, formation_energy in zip(formation_energy_matches, formation_energies):
+    for match in formation_energy_matches:
+        formation_energy = _energy_per_atom(match, question, answer)
+        if formation_energy is None:
+            continue
         if (
             formation_energy < thresholds.formation_energy_lower_ev_atom
             or formation_energy > thresholds.formation_energy_upper_ev_atom
@@ -432,7 +468,8 @@ def evaluate_material_qa_constraints(
     cannot infer the physical quantity. This wrapper adds that inference only
     when the question explicitly names the quantity.
     """
-    result = evaluate_material_constraints(answer, thresholds=thresholds)
+    answer = normalize_minus(answer)
+    result = evaluate_material_constraints(answer, question=question, thresholds=thresholds)
     violations = set(result.violations)
     quantity = _question_quantity(question)
     matches = list(_STANDALONE_NUMBER_WITH_UNIT_RE.get(quantity, re.compile(r"(?!x)x")).finditer(answer))
@@ -461,7 +498,9 @@ def evaluate_material_qa_constraints(
 
     if quantity == "formation_energy":
         for match in matches:
-            formation_energy = float(match.group(1))
+            formation_energy = _energy_per_atom(match, question, answer)
+            if formation_energy is None:
+                continue
             if (
                 (
                     formation_energy < thresholds.formation_energy_lower_ev_atom
@@ -474,7 +513,9 @@ def evaluate_material_qa_constraints(
         element = _single_element_named_in_question(question)
         if element:
             for match in matches:
-                formation_energy = float(match.group(1))
+                formation_energy = _energy_per_atom(match, question, answer)
+                if formation_energy is None:
+                    continue
                 if (
                     formation_energy > thresholds.elemental_reference_tolerance_ev_atom
                     and not _has_elemental_phase_qualification(answer, match)

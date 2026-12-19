@@ -9,8 +9,8 @@ import pandas as pd
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_INPUT = ROOT / "extraction_gold_audit.csv"
-DEFAULT_OUT = ROOT / "results" / "canonical_v3_q1_evidence"
+DEFAULT_INPUT = ROOT / "data/audits/extraction_gold_audit.csv"
+DEFAULT_OUT = ROOT / "results" / "reproduced_extraction_audit"
 CATEGORIES = ["material", "formula", "numeric_value", "unit", "property", "phase", "structure", "method", "evidence", "qualifier"]
 
 
@@ -18,7 +18,11 @@ def _normalise(category: str, value: str) -> str:
     text = " ".join(value.strip().lower().split())
     if category == "numeric_value":
         try:
-            return format(Decimal(text).normalize(), "f")
+            number = Decimal(text.replace("−", "-"))
+            if not number:
+                return "0"
+            fixed = format(number, "f")
+            return fixed.rstrip("0").rstrip(".") if "." in fixed else fixed
         except InvalidOperation:
             return text
     if category == "unit":
@@ -45,6 +49,9 @@ def _metrics(tp: int, fp: int, fn: int) -> dict[str, float | int | None]:
 
 
 def evaluate(frame: pd.DataFrame) -> pd.DataFrame:
+    frame = frame.rename(columns={"predicted_value": "predicted_numeric_value", "gold_value": "gold_numeric_value"})
+    if not frame.columns.is_unique:
+        raise ValueError("Duplicate field columns in annotation sheet")
     complete = frame["annotation_complete"].astype(str).str.strip().str.lower().isin({"yes", "true", "1"})
     if not complete.all():
         raise ValueError(f"Extraction audit is incomplete: {int((~complete).sum())} rows require annotation_complete=yes.")
@@ -71,13 +78,35 @@ def evaluate(frame: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def reextract(frame: pd.DataFrame) -> pd.DataFrame:
+    """Regenerate only predictions, preserving all reference fields and source text."""
+    if __package__:
+        from .build_extraction_audit_template import _predict
+    else:
+        from build_extraction_audit_template import _predict
+    result = frame.copy()
+    if frame["record_id"].duplicated().any() or frame["record_id"].eq("").any():
+        raise ValueError("Each response must have a unique nonempty record_id")
+    predictions = [_predict(q, a) for q, a in zip(frame["question"], frame["answer"])]
+    for category in CATEGORIES:
+        result["pred_" + category] = [row["predicted_" + category] for row in predictions]
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=DEFAULT_INPUT)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUT)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--archived", action="store_true", help="Score the supplied prediction columns")
+    source.add_argument("--reextract", action="store_true", help="Re-extract from answer text. Default for the bundled audit.")
     args = parser.parse_args()
-    result = evaluate(pd.read_csv(args.input, keep_default_na=False))
+    frame = pd.read_csv(args.input, dtype=str, keep_default_na=False)
+    if args.reextract or (not args.archived and args.input.resolve() == DEFAULT_INPUT.resolve()):
+        frame = reextract(frame)
+    result = evaluate(frame)
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    frame.to_csv(args.output_dir / "extraction_predictions.csv", index=False)
     result.to_csv(args.output_dir / "extraction_audit_results.csv", index=False)
     print(result.to_string(index=False))
     return 0

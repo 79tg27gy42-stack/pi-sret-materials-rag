@@ -60,6 +60,7 @@ def _join(values: list[str]) -> str:
 
 
 def _predict(question: str, answer: str) -> dict[str, str]:
+    answer = constraints.normalize_minus(answer)
     formulae = [
         match.group(0)
         for match in constraints._FORMULA_RE.finditer(answer)
@@ -81,10 +82,11 @@ def _predict(question: str, answer: str) -> dict[str, str]:
     return {
         "predicted_material": _join(formulae),
         "predicted_formula": _join(formulae),
-        "predicted_value": _join(values),
+        "predicted_numeric_value": _join(values),
         "predicted_unit": _join(units),
         "predicted_property": _join(properties),
         "predicted_phase": _join([match.group(0) for match in PHASE_PATTERN.finditer(answer)]),
+        "predicted_structure": "",
         "predicted_method": _join([match.group(0) for match in METHOD_PATTERN.finditer(answer)]),
         "predicted_evidence": _join([match.group(0) for match in EVIDENCE_PATTERN.finditer(answer)]),
         "predicted_qualifier": _join([match.group(0) for match in QUALIFIER_PATTERN.finditer(answer)]),
@@ -136,10 +138,11 @@ def build(output: Path, n: int) -> pd.DataFrame:
                 **prediction,
                 "gold_material": "",
                 "gold_formula": "",
-                "gold_value": "",
+                "gold_numeric_value": "",
                 "gold_unit": "",
                 "gold_property": "",
                 "gold_phase": "",
+                "gold_structure": "",
                 "gold_method": "",
                 "gold_evidence": "",
                 "gold_qualifier": "",

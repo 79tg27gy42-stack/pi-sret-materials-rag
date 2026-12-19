@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from build_canonical_evaluation_dataset import (
     _write_schema,
 )
 
-OUTPUT_DIR = ROOT / "data/processed/canonical_v3"
+DEFAULT_OUTPUT = ROOT / "results/reproduced_canonical_v3"
 
 SOURCE_FILES_V2 = [
     {
@@ -112,12 +113,26 @@ SOURCE_FILES_V2 = [
 
 
 def main() -> int:
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    records = []
-    for spec in SOURCE_FILES_V2:
-        records.extend(_load_source_records(spec))
-    records = _assign_base_task_ids(records)
-    full_primary = [r for r in records if r["include_primary_manifest"]]
+    parser = argparse.ArgumentParser(description="Rebuild v3 splits from the public manifest or local source records.")
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--from-sources", action="store_true",
+                        help="Read the ten original response files instead of the public manifest.")
+    args = parser.parse_args()
+    output_dir = args.output_dir
+    output_dir.mkdir(parents=True, exist_ok=True)
+    if args.from_sources:
+        records = []
+        for spec in SOURCE_FILES_V2:
+            records.extend(_load_source_records(spec))
+        records = _assign_base_task_ids(records)
+        full_primary = [r for r in records if r["include_primary_manifest"]]
+    else:
+        manifest = ROOT / "data/processed/canonical_v3/evaluation_manifest_v3.jsonl"
+        with manifest.open(encoding="utf-8") as stream:
+            records = [json.loads(line) for line in stream if line.strip()]
+        # The released manifest omits the primary flag. Recover it by source.
+        primary_sources = {s["source_dataset"] for s in SOURCE_FILES_V2 if s["include_primary"]}
+        full_primary = [r for r in records if r["source_dataset"] in primary_sources]
     primary = _balanced_primary_split(full_primary, max_per_constraint_family=500)
     llm_pool = [r for r in primary if r["include_llm_judge_pool"]]
     ragas_372 = _stratified_sample(
@@ -131,12 +146,12 @@ def main() -> int:
         key_fields=["dataset_role", "source_dataset", "model", "mode", "document_status", "constraint_family"],
     )
 
-    _write_jsonl(OUTPUT_DIR / "evaluation_manifest_v3.jsonl", records)
-    _write_jsonl(OUTPUT_DIR / "full_response_manifest_v3.jsonl", full_primary)
-    _write_jsonl(OUTPUT_DIR / "primary_response_manifest_v3.jsonl", primary)
-    _write_jsonl(OUTPUT_DIR / "llm_judge_full_pool_v3.jsonl", llm_pool)
-    _write_jsonl(OUTPUT_DIR / "ragas_stratified_372_v3.jsonl", ragas_372)
-    _write_jsonl(OUTPUT_DIR / "dual_judge_stratified_200_v3.jsonl", dual_200)
+    _write_jsonl(output_dir / "evaluation_manifest_v3.jsonl", records)
+    _write_jsonl(output_dir / "full_response_manifest_v3.jsonl", full_primary)
+    _write_jsonl(output_dir / "primary_response_manifest_v3.jsonl", primary)
+    _write_jsonl(output_dir / "llm_judge_full_pool_v3.jsonl", llm_pool)
+    _write_jsonl(output_dir / "ragas_stratified_372_v3.jsonl", ragas_372)
+    _write_jsonl(output_dir / "dual_judge_stratified_200_v3.jsonl", dual_200)
 
     report = _build_report(records, primary, llm_pool, ragas_372, dual_200)
     report["version"] = "canonical_v3"
@@ -150,11 +165,11 @@ def main() -> int:
         "RAGAS and dual-judge subsets are re-stratified over source_dataset in addition to role/model/mode/status/constraint.",
         "Primary split uses a 500-record cap per constraint family to let the expanded MP data enter the main dataset while keeping band_gap below 20%.",
     ]
-    (OUTPUT_DIR / "dataset_quality_report_v3.json").write_text(
+    (output_dir / "dataset_quality_report_v3.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
     )
-    _write_markdown_report(OUTPUT_DIR / "dataset_card_v3.md", report)
-    _write_schema(OUTPUT_DIR / "schema_v3.md")
+    _write_markdown_report(output_dir / "dataset_card_v3.md", report)
+    _write_schema(output_dir / "schema_v3.md")
 
     print("Canonical evaluation dataset v3 complete.")
     for key, value in report["sizes"].items():

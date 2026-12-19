@@ -18,7 +18,8 @@ from sret_materials_rag.evaluation.constraints import evaluate_material_qa_const
 
 RAGAS_DIR = ROOT / "results" / "ragas_real_canonical_v3_372_qwen_plus_complete_optimized_rules"
 RAW_JUDGE_DIR = ROOT / "results" / "llm_judge_canonical_v3_full_qwen_plus"
-OPT_JUDGE_DIR = ROOT / "results" / "llm_judge_canonical_v3_full_qwen_plus_optimized_rules"
+OUTPUT = ROOT / "results/reproduced_labels"
+OPT_JUDGE_DIR = OUTPUT / "judge"
 
 
 def _labels(df: pd.DataFrame) -> tuple[list[float], list[str]]:
@@ -40,15 +41,16 @@ def _kappa(left: pd.Series, right: pd.Series) -> float | None:
 
 
 def recompute() -> dict[str, int]:
+    OUTPUT.mkdir(parents=True, exist_ok=True)
     ragas_path = RAGAS_DIR / "ragas_baseline_scores.csv"
     ragas = pd.read_csv(ragas_path)
     ragas["pi_sret_constraint_score"], ragas["pi_sret_violations"] = _labels(ragas)
-    ragas.to_csv(ragas_path, index=False)
+    ragas.to_csv(OUTPUT / ragas_path.name, index=False)
     divergence = ragas[
         (ragas["ragas_faithfulness"].astype(float) >= 0.8)
         & (ragas["pi_sret_constraint_score"].astype(float) < 1.0)
     ].copy()
-    divergence.to_csv(RAGAS_DIR / "ragas_high_faithfulness_pi_sret_low_cases.csv", index=False)
+    divergence.to_csv(OUTPUT / "ragas_high_faithfulness_pi_sret_low_cases.csv", index=False)
     ragas_metrics_path = RAGAS_DIR / "metrics.json"
     ragas_metrics = json.loads(ragas_metrics_path.read_text(encoding="utf-8"))
     ragas_metrics.update(
@@ -58,7 +60,7 @@ def recompute() -> dict[str, int]:
             "labels_recomputed_from_cached_answers": True,
         }
     )
-    ragas_metrics_path.write_text(json.dumps(ragas_metrics, indent=2), encoding="utf-8")
+    (OUTPUT / "metrics.json").write_text(json.dumps(ragas_metrics, indent=2), encoding="utf-8")
 
     judge = pd.read_csv(RAW_JUDGE_DIR / "llm_judge_scores.csv")
     scores, violations = _labels(judge)
